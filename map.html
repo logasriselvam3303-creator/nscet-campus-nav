@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Smart Campus Navigator</title>
+<meta name="claude:search" content="Prototype campus navigation app. Pick a start and destination room on a ground-floor campus map and it draws the walking route with turn-by-turn directions and distance, like a small Google Maps for a college building.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b2430;--mut:#667085;--ln:#d5dae1;--road:#e8ebf0;--room:#fff;--ac:#1a73e8;--grn:#188038;--red:#d93025;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171c;--card:#1d222a;--tx:#e8eaed;--mut:#9aa3b0;--ln:#3a424d;--road:#2a313b;--room:#232a33;--ac:#8ab4f8;--grn:#81c995;--red:#f28b82}}
+:root[data-theme="dark"]{--bg:#14171c;--card:#1d222a;--tx:#e8eaed;--mut:#9aa3b0;--ln:#3a424d;--road:#2a313b;--room:#232a33;--ac:#8ab4f8;--grn:#81c995;--red:#f28b82}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:12px}
+.wrap{max-width:1100px;margin:auto}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.home{display:inline-block;background:var(--ac);color:#fff;text-decoration:none;font-weight:600;padding:9px 18px;border-radius:8px}
+.home:hover{opacity:.85}
+.lg{height:44px;background:#fff;border-radius:8px;padding:3px 6px}
+h1{font-size:20px;margin:4px 0 2px}.sub{color:var(--mut);font-size:13px;margin-bottom:10px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px;margin-bottom:12px}
+.ctl{display:grid;grid-template-columns:1fr auto 1fr auto;gap:8px;align-items:end}
+@media(max-width:640px){.ctl{grid-template-columns:1fr 52px}.ctl>div:nth-child(3){grid-column:1/3}.ctl button.go{grid-column:1/3}svg{min-width:760px}}
+label{font-size:12px;color:var(--mut);display:block;margin-bottom:3px}
+select,button{font:inherit;padding:9px;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--tx);width:100%}
+button{cursor:pointer}button.go{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600}
+.mapbox{overflow-x:auto}svg{width:100%;height:auto;display:block;min-width:560px}
+.room{fill:var(--room);stroke:var(--ln);stroke-width:2}.room.hit{fill:#fde7e5;stroke:var(--red)}.room.src{fill:#e0f3e6;stroke:var(--grn)}
+.num{font-size:17px;fill:var(--mut);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.road{stroke:var(--road);stroke-width:34;stroke-linecap:round;fill:none}
+.court{fill:var(--bg);stroke:var(--ln);stroke-dasharray:6 6}
+.route{fill:none;stroke:var(--ac);stroke-width:7;stroke-linejoin:round;stroke-linecap:round;opacity:.9}
+.flow{fill:none;stroke:#fff;stroke-width:3;stroke-dasharray:2 14;stroke-linecap:round;animation:mv 1s linear infinite}
+@keyframes mv{to{stroke-dashoffset:-16}}
+.lbl{font-size:15px;font-weight:600;fill:var(--tx);paint-order:stroke;stroke:var(--card);stroke-width:5px}
+.sum{font-weight:600;margin-bottom:6px}
+ol{margin:0;padding-left:22px}li{margin:5px 0}li b{color:var(--ac)}
+.vb{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}.vb button{width:auto;padding:8px 14px}.vb .on{background:var(--ac);color:#fff;border-color:var(--ac)}li.say{background:rgba(26,115,232,.14);border-radius:6px}li{cursor:pointer}
+.note{font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top"><a class="home" href="index.html">🏠 Home</a><img class="lg" src="image/logo.png" alt="NSCET logo" onerror="this.style.display='none'"></div>
+<h1>🧭 Smart Campus Navigator</h1>
+<div class="sub">Prototype · Ground floor · pick a start and a destination to get the route</div>
+<div class="card ctl">
+<div><label for="f">From</label><select id="f"></select></div>
+<button id="sw" title="Swap" style="width:44px">⇄</button>
+<div><label for="t">To</label><select id="t"></select></div>
+<button class="go" id="go">Get route</button>
+</div>
+<div class="card mapbox"><svg id="map" viewBox="90 170 1200 800" role="img" aria-label="Campus map"></svg></div>
+<div class="card"><div class="vb"><button id="en" class="on">English</button><button id="ta">தமிழ்</button><button id="tg">Tanglish</button><button id="sp">🔊 Read steps</button><select id="md" style="width:auto;padding:8px"><option value="demo">Demo walk</option><option value="steps">Real walking (steps)</option></select><button id="nv">🧭 Start navigation</button><button id="nx">⏭ Next</button><button id="st">⏹ Stop</button></div>
+<div class="sum" id="sum">Choose places above.</div><div class="sum" id="live"></div><ol id="steps"></ol>
+<p class="note">Distances are approximate (prototype scale). Built from the hand-drawn ground-floor sketch.</p></div>
+</div>
+<script>
+// id|name|x|y|w|h|accessX|accessY
+const D=`1|Reception|700|830|25|28|712|805
+2|Admission Cell|727|825|73|85|763|805
+3|Vice Principal Room|800|825|70|85|835|805
+4|Placement Office|870|825|78|85|909|805
+5|Office Room|948|825|68|85|982|805
+6|Principal Room|1016|825|62|85|1047|805
+7|IQAC|1120|825|30|85|1135|805
+8|Dept. of EEE|1150|825|100|85|1155|805
+9|Physics Lab|1180|515|65|285|1155|660
+10|Structure Department|1170|195|45|205|1155|330
+11|Civil Lab|792|195|378|70|980|305
+12|Store Room|693|195|99|70|742|305
+13|Machine Lab|245|190|367|100|430|305
+14|Room 14 (name?)|155|300|95|265|270|430
+15|Chemistry Lab|155|565|95|297|270|713
+16|Dept. of AI &amp; DS|160|862|90|78|270|805
+17|Tennis Lab|305|862|130|73|370|805
+18|Language Lab|435|862|83|73|476|805
+19|Class Room 2|518|862|77|73|556|805
+20|Class Room 1|595|862|70|73|630|805
+21|Staff Restroom (Male)|307|735|68|55|270|762
+22|Staff Restroom (Female)|307|705|68|30|270|720
+23|Girls Restroom|405|555|45|70|270|590
+24|Ohm’s Law Lab|450|555|120|70|585|590
+25|Boys Restroom|405|482|45|73|270|518
+26|Mechanical Lab|450|482|120|73|585|518
+27|Exam Cell|835|505|100|110|810|560
+28|Board Room|935|505|90|110|980|805
+29|Sri S.V. Ram Auditorium|835|418|190|87|810|460
+30|Boys Restroom (2)|1025|418|27|87|1155|418
+31|Girls Restroom (2)|1025|505|27|110|1155|560
+32|Female Staff Restroom|1088|650|57|110|1155|705
+33|Open Kamarajar Auditorium|598|337|182|48|690|400
+34|Chemistry Lab (2)|1170|400|40|115|1155|470
+35|Canteen|105|540|30|80|270|580
+36|Boys Hostel|1245|355|25|110|1155|380`.split("\n").map(l=>{const a=l.split("|");return{id:+a[0],name:a[1],x:+a[2],y:+a[3],w:+a[4],h:+a[5],ax:+a[6],ay:+a[7],cx:+a[2]+a[4]/2,cy:+a[3]+a[5]/2}});
+const ENT={id:0,name:"Main Entrance",cx:690,cy:950,ax:690,ay:950};
+const ALL=[ENT,...D];
+// corridors: [x1,y1,x2,y2]
+const SEG=[[270,805,1155,805],[270,305,270,805],[270,305,1155,305],[1155,305,1155,805],[585,305,585,805],[810,305,810,805],[690,400,690,950]];
+const $=id=>document.getElementById(id),NS="http://www.w3.org/2000/svg";
+// build graph
+const nodes=new Map(),adj=[];
+const nid=(x,y)=>{const k=x+","+y;if(!nodes.has(k)){nodes.set(k,{x,y,i:nodes.size});adj.push([])}return nodes.get(k).i};
+const on=(s,x,y)=>x>=Math.min(s[0],s[2])&&x<=Math.max(s[0],s[2])&&y>=Math.min(s[1],s[3])&&y<=Math.max(s[1],s[3]);
+SEG.forEach((s,i)=>{const pts=[[s[0],s[1]],[s[2],s[3]]];
+ SEG.forEach((t,j)=>{if(i==j)return;
+  const hs=s[1]==s[3],ht=t[1]==t[3];
+  if(hs&&!ht){const p=[t[0],s[1]];if(on(s,...p)&&on(t,...p))pts.push(p)}
+  if(!hs&&ht){const p=[s[0],t[1]];if(on(s,...p)&&on(t,...p))pts.push(p)}});
+ ALL.forEach(r=>{if(on(s,r.ax,r.ay)&&(s[0]==s[2]?r.ax==s[0]:r.ay==s[1]))pts.push([r.ax,r.ay])});
+ pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ for(let k=0;k<pts.length-1;k++){const a=nid(...pts[k]),b=nid(...pts[k+1]);if(a==b)continue;
+  const w=Math.hypot(pts[k][0]-pts[k+1][0],pts[k][1]-pts[k+1][1]);adj[a].push([b,w]);adj[b].push([a,w])}
+});
+const NL=[...nodes.values()];
+function path(a,b){const d=Array(NL.length).fill(1e9),p=Array(NL.length).fill(-1),u=Array(NL.length).fill(0);d[a]=0;
+ for(;;){let m=-1;for(let i=0;i<NL.length;i++)if(!u[i]&&(m<0||d[i]<d[m]))m=i;if(m<0||d[m]>=1e9||m==b)break;u[m]=1;
+  adj[m].forEach(([v,w])=>{if(d[m]+w<d[v]){d[v]=d[m]+w;p[v]=m}})}
+ const r=[];for(let c=b;c>=0;c=p[c])r.unshift([NL[c].x,NL[c].y]);return r}
+// draw map
+const svg=$("map");const el=(n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;return e};
+SEG.slice(0,6).forEach(s=>svg.append(el("line",{x1:s[0],y1:s[1],x2:s[2],y2:s[3],class:"road"})));
+svg.append(el("line",{x1:690,y1:400,x2:690,y2:950,class:"road"}));
+D.forEach(r=>{svg.append(el("rect",{x:r.x,y:r.y,width:r.w,height:r.h,class:"room",id:"r"+r.id,rx:3}));
+ svg.append(el("text",{x:r.cx,y:r.cy,class:"num"},r.id))});
+svg.append(el("text",{x:690,y:985,class:"lbl","text-anchor":"middle"},"ENTRANCE ▲"));
+const layer=el("g",{});svg.append(layer);
+// selects
+[ "f","t"].forEach(i=>ALL.forEach(r=>{const o=document.createElement("option");o.value=r.id;o.innerHTML=(r.id?r.id+". ":"")+r.name;$(i).append(o)}));
+const q=new URLSearchParams(location.search);$("f").value=q.get("from")||0;$("t").value=q.get("to")||2;
+const dirTxt=(a,b)=>{const c=a[0]*b[1]-a[1]*b[0];return c>0?"right":"left"};
+function go(){
+ stopNav();layer.innerHTML="";document.querySelectorAll(".room").forEach(e=>e.setAttribute("class","room"));
+ const f=ALL.find(r=>r.id==$("f").value),t=ALL.find(r=>r.id==$("t").value);
+ if(f==t){$("sum").textContent="You are already there 🙂";$("steps").innerHTML="";return}
+ const a=NL[nodes.get(f.ax+","+f.ay).i],b=NL[nodes.get(t.ax+","+t.ay).i];
+ let pts=[[f.cx,f.cy],...path(a.i,b.i),[t.cx,t.cy]];
+ const q=[pts[0]];for(let i=1;i<pts.length;i++){const l=q[q.length-1];if(l[0]!=pts[i][0]||l[1]!=pts[i][1])q.push(pts[i])}
+ const s=[q[0]];for(let i=1;i<q.length-1;i++){const p=s[s.length-1],n=q[i+1],c=q[i];
+  if(!((c[0]-p[0])*(n[1]-c[1])-(c[1]-p[1])*(n[0]-c[0])==0&&Math.sign(c[0]-p[0])==Math.sign(n[0]-c[0])&&Math.sign(c[1]-p[1])==Math.sign(n[1]-c[1])))s.push(c)}
+ s.push(q[q.length-1]);
+ const dl="M"+s.map(p=>p.join(" ")).join("L");
+ layer.append(el("path",{d:dl,class:"route"}));layer.append(el("path",{d:dl,class:"flow"}));
+ layer.append(el("circle",{cx:s[0][0],cy:s[0][1],r:11,fill:"#188038",stroke:"#fff","stroke-width":3}));
+ layer.append(el("circle",{cx:s[s.length-1][0],cy:s[s.length-1][1],r:11,fill:"#d93025",stroke:"#fff","stroke-width":3}));
+ layer.append(el("text",{x:t.cx,y:t.y-12,class:"lbl","text-anchor":"middle"},t.name.replace("&amp;","&")));
+ if(f.id){$("r"+f.id).setAttribute("class","room src")}if(t.id)$("r"+t.id).setAttribute("class","room hit");
+ // directions
+ let tot=0;const S=[];let prev=null;
+ for(let i=0;i<s.length-1;i++){const v=[s[i+1][0]-s[i][0],s[i+1][1]-s[i][1]],m=Math.max(1,Math.round(Math.hypot(...v)*0.1));tot+=m;
+  const u=[Math.sign(v[0]),Math.sign(v[1])];S.push({k:i?"turn":"start",d:i?dirTxt(prev,u):"",m});prev=u}
+ S.push({k:"end"});S[S.length-2].last=true;cur={S,f,t,tot,P:s};render();
+}
+// ---- language + voice ----
+const TA=["முதன்மை நுழைவாயில்","வரவேற்பு அறை","சேர்க்கை அலுவலகம்","துணை முதல்வர் அறை","வேலைவாய்ப்பு அலுவலகம்","அலுவலக அறை","முதல்வர் அறை","ஐ கியூ ஏ சி","இ இ இ துறை","இயற்பியல் ஆய்வகம்","கட்டமைப்புத் துறை","சிவில் ஆய்வகம்","சேமிப்பு அறை","இயந்திர ஆய்வகம்","அறை பதினான்கு","வேதியியல் ஆய்வகம்","செயற்கை நுண்ணறிவு துறை","டென்னிஸ் ஆய்வகம்","மொழி ஆய்வகம்","வகுப்பறை இரண்டு","வகுப்பறை ஒன்று","ஆசிரியர் ஆண்கள் கழிப்பறை","ஆசிரியர் பெண்கள் கழிப்பறை","மாணவியர் கழிப்பறை","ஓம் விதி ஆய்வகம்","மாணவர் கழிப்பறை","இயந்திரவியல் ஆய்வகம்","தேர்வுப் பிரிவு","கூட்டரங்கு","ஸ்ரீ எஸ் வி ராம் அரங்கம்","மாணவர் கழிப்பறை இரண்டு","மாணவியர் கழிப்பறை இரண்டு","பெண் ஆசிரியர் கழிப்பறை","திறந்தவெளி காமராஜர் அரங்கம்","வேதியியல் ஆய்வகம் இரண்டு","உணவகம்","மாணவர் விடுதி"];
+let cur=null,lang="en",spk=false;
+const nm=r=>lang=="ta"?TA[r.id]:r.name.replace("&amp;","&");
+function line(st){const n=cur.t?nm(cur.t):"",L=st.last;
+ if(lang=="ta"){
+  if(st.k=="start")return `${nm(cur.f)} இல் இருந்து நேராக ${st.m} மீட்டர் நடக்கவும்`+(L?`, ${n} வந்துவிடும்`:"");
+  if(st.k=="turn")return `${st.d=="left"?"இடது":"வலது"} பக்கம் திரும்பி ${st.m} மீட்டர் நடக்கவும்`+(L?`, ${n} வந்துவிடும்`:"");
+  return `நீங்கள் ${n} வந்துவிட்டீர்கள்`}
+ if(lang=="tg"){
+  if(st.k=="start")return `Straight-a ${st.m} meter ponga`+(L?`, ${n} vandhurum`:"");
+  if(st.k=="turn")return `${st.d} side thirumbi ${st.m} meter ponga`+(L?`, ${n} vandhurum`:"");
+  return `Neenga ${n} vandhuteenga`}
+ if(st.k=="start")return `Start at ${nm(cur.f)} and walk straight ${st.m} metres`+(L?` to reach ${n}`:"");
+ if(st.k=="turn")return `Turn ${st.d} and walk ${st.m} metres`+(L?` to reach ${n}`:"");
+ return `You have arrived at ${n}`}
+const pre=st=>lang=="ta"?`3 மீட்டரில் ${st.d=="left"?"இடது":"வலது"} பக்கம் திரும்பவும்`:lang=="tg"?`3 meter la ${st.d} side thirumbunga`:`In 3 metres, turn ${st.d}`;
+function render(){if(!cur)return;const mn=Math.max(1,Math.round(cur.tot/1.3/60));
+ $("steps").innerHTML="";cur.S.forEach((st,i)=>{const li=document.createElement("li");li.textContent=(st.k=="end"?"✅ ":"")+line(st);li.onclick=()=>speak([i]);$("steps").append(li)});
+ $("sum").textContent=lang=="ta"?`${nm(cur.f)} → ${nm(cur.t)} · சுமார் ${cur.tot} மீ · ${mn} நிமிடம்`:lang=="tg"?`${nm(cur.f)} → ${nm(cur.t)} · ~${cur.tot} meter · ~${mn} min nadakkanum`:`${nm(cur.f)} → ${nm(cur.t)} · ~${cur.tot} m · ~${mn} min walk`;
+ ["en","ta","tg"].forEach(k=>$(k).className=lang==k?"on":"");if(nav)mark(nav.mi)}
+function speak(idx){if(!("speechSynthesis" in window)){alert("Voice is not supported in this browser");return}
+ const sy=speechSynthesis;sy.cancel();const code=lang=="ta"?"ta":"en";
+ const v=sy.getVoices().find(x=>x.lang.replace("_","-").toLowerCase().startsWith(code));
+ if(lang=="ta"&&!v)alert("Tamil voice is not installed on this device. Use Android Chrome, or install a Tamil voice in your phone/PC settings.");
+ const lis=$("steps").children;
+ idx.forEach(i=>{const u=new SpeechSynthesisUtterance(line(cur.S[i]));u.lang=lang=="ta"?"ta-IN":"en-IN";if(v)u.voice=v;u.rate=.95;
+  u.onstart=()=>{[...lis].forEach(l=>l.classList.remove("say"));lis[i].classList.add("say")};u.onend=()=>lis[i].classList.remove("say");sy.speak(u)})}
+$("sp").onclick=()=>{if(cur)speak(cur.S.map((_,i)=>i))};
+$("st").onclick=()=>stopNav();
+$("en").onclick=()=>{lang="en";render()};$("ta").onclick=()=>{lang="ta";render()};$("tg").onclick=()=>{lang="tg";render()};
+// ---- live navigation (simulated walking) ----
+let nav=null,pend=0,stepOn=null,wl=null;
+function endSensors(){if(stepOn){window.removeEventListener("devicemotion",stepOn);stepOn=null}pend=0;if(wl){wl.release().catch(()=>{});wl=null}}
+const mark=i=>{[...$("steps").children].forEach((l,j)=>l.classList.toggle("say",j==i))};
+function vox(t,done){let ok=false;const fin=()=>{if(!ok){ok=true;done()}};
+ if(!("speechSynthesis" in window)){setTimeout(fin,1800);return}
+ const sy=speechSynthesis,code=lang=="ta"?"ta":"en",v=sy.getVoices().find(x=>x.lang.replace("_","-").toLowerCase().startsWith(code));
+ const u=new SpeechSynthesisUtterance(t);u.lang=lang=="ta"?"ta-IN":"en-IN";if(v)u.voice=v;u.rate=.95;u.onend=fin;u.onerror=fin;sy.speak(u);setTimeout(fin,8000)}
+function stopNav(){if(nav){cancelAnimationFrame(nav.raf);nav=null}
+ endSensors();
+ layer.querySelectorAll(".me").forEach(e=>e.remove());
+ if(window.speechSynthesis)speechSynthesis.cancel();mark(-1);$("live").textContent="";$("nv").textContent="🧭 Start navigation"}
+function startNav(real){if(!cur)return;stopNav();
+ const P=cur.P,Ls=[],cum=[0];for(let i=0;i<P.length-1;i++){const l=Math.hypot(P[i+1][0]-P[i][0],P[i+1][1]-P[i][1]);Ls.push(l);cum.push(cum[i]+l)}
+ const tot=cum[cum.length-1],ev=[],n=cur.S.length;
+ cur.S.forEach((st,i)=>{if(i<n-1){ev.push({d:cum[i],i,t:0});if(i+1<n-1&&Ls[i]>=60)ev.push({d:cum[i+1]-30,i:i+1,t:1})}else ev.push({d:tot,i,t:0})});
+ ev.sort((a,b)=>a.d-b.d);
+ const me=el("g",{class:"me"}),ring=el("circle",{r:14,fill:"#1a73e8","fill-opacity":".25"});
+ ring.append(el("animate",{attributeName:"r",values:"10;26;10",dur:"1.6s",repeatCount:"indefinite"}));
+ me.append(ring,el("circle",{r:9,fill:"#1a73e8",stroke:"#fff","stroke-width":3}),el("text",{y:-22,class:"lbl","text-anchor":"middle"},"📍 You are here"));layer.append(me);
+ nav={d:0,k:0,paused:false,busy:false,mi:-1,last:performance.now(),raf:0,steps:!!real,ev};
+ if(real){let base=9.8,last=0,up=false;stepOn=e=>{const a=e.accelerationIncludingGravity;if(!a)return;const m=Math.hypot(a.x||0,a.y||0,a.z||0);base=base*.95+m*.05;const dv=m-base,t=Date.now();if(dv>1.5&&!up&&t-last>350){up=true;last=t;pend+=7}else if(dv<.5)up=false};window.addEventListener("devicemotion",stepOn)}$("nv").textContent="⏸ Pause";
+ const at=d=>{let j=0;while(j<Ls.length-1&&d>cum[j+1])j++;const f=Ls[j]?Math.min(1,(d-cum[j])/Ls[j]):1;return[P[j][0]+(P[j+1][0]-P[j][0])*f,P[j][1]+(P[j+1][1]-P[j][1])*f]};
+ const tick=now=>{if(!nav)return;const dt=Math.min(.1,(now-nav.last)/1000);nav.last=now;
+  if(!nav.paused&&!nav.busy){nav.d=Math.min(tot,nav.d+(nav.steps?(()=>{const v=pend;pend=0;return v})():35*dt));const e=ev[nav.k];
+   if(e&&nav.d>=e.d-.01){nav.busy=true;nav.k++;nav.mi=e.i;mark(e.i);const st=cur.S[e.i];
+    vox(e.t?pre(st):line(st),()=>{if(!nav)return;nav.busy=false;if(e.i==n-1){nav=null;endSensors();$("live").textContent="✅ Arrived";$("nv").textContent="🧭 Start navigation"}})}}
+  const[x,y]=at(nav?nav.d:tot);me.setAttribute("transform",`translate(${x} ${y})`);const mb=document.querySelector(".mapbox");if(mb.scrollWidth>mb.clientWidth)mb.scrollLeft=(x-90)/1200*svg.clientWidth-mb.clientWidth/2;
+  if(nav){$("live").textContent=`📍 ${Math.max(0,Math.round((tot-nav.d)/10))} m left`;nav.raf=requestAnimationFrame(tick)}};
+ try{if(navigator.wakeLock)navigator.wakeLock.request("screen").then(l=>{wl=l}).catch(()=>{})}catch(e){}
+ nav.raf=requestAnimationFrame(tick)}
+$("nv").onclick=async()=>{if(!nav){let real=$("md").value=="steps";
+  if(real){if(!window.DeviceMotionEvent){alert("Motion sensor not available on this device. Using demo walk.");real=false}
+   else if(DeviceMotionEvent.requestPermission){try{if(await DeviceMotionEvent.requestPermission()!="granted"){alert("Motion permission denied. Using demo walk.");real=false}}catch(e){real=false}}}
+  startNav(real)}else{nav.paused=!nav.paused;$("nv").textContent=nav.paused?"▶ Resume":"⏸ Pause"}};
+$("nx").onclick=()=>{if(nav&&!nav.busy&&nav.ev[nav.k])nav.d=nav.ev[nav.k].d};
+$("go").onclick=go;$("sw").onclick=()=>{const x=$("f").value;$("f").value=$("t").value;$("t").value=x;go()};
+$("f").onchange=$("t").onchange=go;go();
+</script>
+</body>
+</html>
